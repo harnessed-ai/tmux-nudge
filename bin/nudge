@@ -18,6 +18,8 @@
 #   nudge elsewhere                  recompute each session's "elsewhere" status chip
 #   nudge next [-c client] [-p pane] jump to the next pane that needs you, any session
 #                                    (bound to prefix + g)
+#   nudge watch [command]            the overview of every agent (bound to prefix + a);
+#                                    see scripts/watch.sh and docs/overview.md
 #
 # AI agents report through the shared harnessed-ai hook (scripts/agent-hook.sh), which
 # writes @agent_state on the pane; nudge only renders it. Other plugins can use the same
@@ -652,6 +654,7 @@ cmd_uninstall() {
   local key; key="$(tmux show -gv @nudge_bound_key 2>/dev/null || true)"
   [ -n "$key" ] && tmux unbind-key "$key" 2>/dev/null || true
   tmux set -gu @nudge_bound_key 2>/dev/null || true
+  bash "$REPO/scripts/watch.sh" uninstall || true
 
   # 5) Remove ONLY our select-pane/window hooks (matched by our path), by index
   #    high->low so earlier indices stay valid; the user's own hooks survive.
@@ -758,6 +761,7 @@ main() {
     sync)          cmd_sync "$@" ;;
     elsewhere)     cmd_elsewhere ;;
     next)          cmd_next "$@" ;;
+    watch)         exec bash "$REPO/scripts/watch.sh" run "$@" ;;
     shell-done)    cmd_shell_done "$@" ;;
     shell-start)   cmd_shell_start "$@" ;;
     uninstall)     cmd_uninstall ;;
@@ -766,7 +770,7 @@ main() {
     codex-config)  cmd_codex_config ;;
     kiro-config)   cmd_kiro_config ;;
     shell-init)    cmd_shell_init ;;
-    *) echo "usage: nudge {init | install | uninstall | on [-t pane] [-s state] [--if-away] | off [-t pane] | hook <state> | sync -t pane | elsewhere | next [-c client] [-p pane] | daemon [-i sec] | status | claude-config | codex-config | kiro-config | shell-init}" ;;
+    *) echo "usage: nudge {init | install | uninstall | on [-t pane] [-s state] [--if-away] | off [-t pane] | hook <state> | sync -t pane | elsewhere | next [-c client] [-p pane] | watch [command] | daemon [-i sec] | status | claude-config | codex-config | kiro-config | shell-init}" ;;
   esac
 }
 main "$@"

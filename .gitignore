@@ -3,3 +3,7 @@
 # dotfile backups made by the installer
 *.nudge-bak-*
 *.agent-hook-bak-*
+# overview popup binary, built or downloaded by scripts/install-watch.sh
+bin/nudge-watch*
+# demo recording
+.venv/
