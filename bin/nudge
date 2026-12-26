@@ -364,7 +364,9 @@ cmd_elsewhere() {
   refresh_label_lines # runs on every state change and session/window hook, like the chip
   [ "$(opt @nudge-elsewhere on)" = off ] && return 0
   local US=$'\x1f' list sessions
-  list="$(needs_you)"
+  # While tmux starts up there is no session yet and this fails: nothing to show then, but
+  # init must carry on.
+  list="$(needs_you)" || return 0
   sessions="$(tmux list-sessions -F '#{session_id}' 2>/dev/null)" || return 0
   local args=() sid chip line first count rank since lsid sname widx wname wid pane st
   for sid in $sessions; do
@@ -439,7 +441,7 @@ cmd_next() {
     case "$1" in -c) client="$2"; shift 2 ;; -p) here="$2"; shift 2 ;; *) shift ;; esac
   done
   local US=$'\x1f' list
-  list="$(needs_you)"
+  list="$(needs_you || true)"
   local cflag=(); [ -n "$client" ] && cflag=(-c "$client")
   if [ -z "$list" ]; then
     tmux display-message ${cflag[@]+"${cflag[@]}"} "No agents need you" 2>/dev/null || true

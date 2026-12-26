@@ -48,6 +48,12 @@ check "nudge watch explains what's missing and fails" "[ $rc != 0 ] && grep -q '
 out="$("$NUDGE" watch status 2>&1; "$NUDGE" watch seen 2>&1)"
 check "what tmux runs itself (status, seen) stays silent" "[ -z \"\$out\" ]"
 
+echo "loaded from tmux.conf as tmux starts (no session yet):"
+unset TMUX; t kill-server 2>/dev/null; sleep 0.3
+echo "run-shell '$P/nudge.tmux; echo \$? > $TMP/rc'" > "$TMP/tmux.conf"
+command tmux -L "$SOCK" -f "$TMP/tmux.conf" new-session -d -s main; sleep 1
+check "set up completely" "[ \"\$(cat '$TMP/rc')\" = 0 ] && grep -q \"nudge' next\" <<<\"\$(key g)\" && grep -q \"nudge' watch\" <<<\"\$(key a)\""
+
 echo "defaults:"
 start
 "$P/nudge.tmux"
