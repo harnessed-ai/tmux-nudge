@@ -3,7 +3,8 @@
 #
 # Install with TPM:
 #   set -g @plugin 'harnessed-ai/tmux-nudge'
-# then press prefix + I. That's it — this sets up the renderer and, on first
+# then press prefix + I. That's it — this sets up the renderer, the overview popup
+# (prefix + a) and, on first
 # load, wires the shell + Claude + Kiro integrations for you (idempotent, with
 # backups). To skip the auto-wiring:  set -g @nudge-auto-install 'off'
 CURRENT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

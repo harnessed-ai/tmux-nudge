@@ -310,6 +310,7 @@ nudge watch machine list                 # which machines answer
 ```sh
 go test ./...           # model, parser, Claude enricher, tree, styles
 tests/watch_test.sh     # key, hooks, options, missing binary, uninstall
+tests/alert_test.sh     # Mac notifications and sounds, with fake notifiers
 tests/hook_test.sh      # agent-hook.sh + nudge watch end to end, on an isolated tmux server
 tests/remote_test.sh    # other machines, with a fake ssh
 tests/opencode_adapter_test.sh   # the OpenCode plugin, driven by Node with OpenCode's event shapes

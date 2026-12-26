@@ -6,6 +6,15 @@ shell script, an idle build, or an AI coding agent waiting for your response.
 
 ![tmux-nudge demo](./demo.gif)
 
+- **Blinking labels** on the pane that needs you, and a chip for other sessions.
+- **`prefix + g`** jumps to the next pane that needs you, in any session.
+- **`prefix + a`** opens an [overview](#the-overview) of every agent: working, waiting,
+  done or idle.
+- **[Mac notifications and sounds](#mac-notifications-and-sounds)** when an agent responds
+  while you're elsewhere (optional).
+
+Works with Claude Code, Codex, OpenCode, Kiro CLI, and anything that can run a command.
+
 ## Why
 
 Existing tools split the problem in two and solve neither completely:
@@ -74,12 +83,67 @@ sees the chip for the *other* sessions, so it disappears once you're there.
 order: waiting first, then done, oldest first. Press it again to move on; with nothing
 left it says "No agents need you".
 
+## The overview
+
+**`prefix + a`** opens a popup listing every agent pane by window and session: its state,
+which tool it is, the session's name, what it's doing and for how long, with a live preview.
+Enter jumps to a pane, `n` steps through the ones that need you, `r` renames, and `x` stops
+an agent (after a y/n).
+
+![The overview popup](./docs/overview.png)
+
+It can also show agents in tmux on **other machines** over ssh
+(`nudge watch machine add <host>`), and put counts in your status line:
+
+```tmux
+set -g status-right '#{E:@nudge-watch-status} %H:%M'    # → ●1 ◐2 ○3
+```
+
+Looks, keys, options, other machines and the `@agent_*` contract behind it all are in
+**[docs/overview.md](docs/overview.md)**.
+
+The popup is a small Go program, built or downloaded when the plugin loads. Everything else
+works without it. `prefix + a` isn't bound if you already use that key.
+
+## Mac notifications and sounds
+
+Get a macOS notification, a sound, or both when an AI agent finishes, needs you or fails.
+Both are off until you turn them on:
+
+```tmux
+set -g focus-events on     # lets nudge know when you're in another app
+set -g @nudge-alert on     # notification: "● fifo needs you — in main › 2:api · Bash: npm test"
+set -g @nudge-sound on     # sound: Glass (done), Ping (waiting), Basso (error)
+```
+
+Try it with `nudge alert-test`. If nothing appears, allow notifications for *Script Editor*
+or *terminal-notifier* in System Settings → Notifications, and check that Focus is off.
+
+- You get one alert per change of state, and none while the pane is on screen in a focused
+  terminal. Without `focus-events on`, on screen always counts as looking.
+- **Click to jump to the pane:** install
+  [terminal-notifier](https://github.com/julienXX/terminal-notifier)
+  (`brew install terminal-notifier`) and nudge uses it. Without it, notifications still
+  appear, but clicking one can't take you to the pane.
+- `@nudge-alert-on` picks the states, and `@nudge-sound-done`, `-waiting` and `-error` the
+  sounds: a name from `/System/Library/Sounds` or `~/Library/Sounds`, or a file.
+- Agents only: finished shell commands blink but don't alert. Agents on other machines
+  don't alert yet.
+
 ## Status
 
 Working end to end on tmux 3.6b: engine + renderer, the shared agent hook (Claude
 Code, Codex, OpenCode, Kiro), the generic shell trigger, and safe
-install/uninstall. `tests/contract_test.sh` checks it all end to end on an
-isolated tmux server.
+install/uninstall. The tests run on isolated tmux servers with a scratch home folder, so
+they never touch your setup:
+
+```sh
+go test ./...              # the overview popup
+tests/contract_test.sh     # labels, chip, jump key, install and uninstall
+tests/watch_test.sh        # the popup's key, hooks, options and binary
+tests/alert_test.sh        # Mac notifications and sounds, with fake notifiers
+tests/hook_test.sh         # the shared agent hook; also opencode_adapter_test, remote_test
+```
 
 ### Try it live (isolated — won't touch your real session)
 
@@ -102,6 +166,8 @@ nudge sync -t pane              # redraw a pane from its shared @agent_state
 nudge elsewhere                 # recompute every session's "elsewhere" chip
 nudge next [-c client] [-p pane]  # jump to the next pane that needs you (prefix + g)
 nudge status
+nudge watch [command]           # the overview (prefix + a); status, list, machine add <host>…
+nudge alert-test [state]        # try the Mac notification and sound: done | waiting | error
 ```
 
 `init` is non-destructive: it saves your `pane-border-format` and composes with
@@ -110,7 +176,7 @@ it (non-nudging panes keep your look), and puts the chip in front of your
 daemon-driven; the only tmux hooks it adds keep the chip current when sessions and
 windows come, go or get renamed, at a fixed index (`[4243]`) so your own hooks are
 untouched. `uninstall` restores your formats, `status-right` and its length exactly,
-removes those hooks and the key binding (and strips any focus hooks left by older
+removes those hooks, the popup's (`[4242]`) and the key bindings (and strips any focus hooks left by older
 versions, leaving your own untouched).
 
 ## Install
@@ -119,7 +185,8 @@ Pick **one** of the two routes below. Either way, on first load tmux-nudge sets
 up the renderer **and auto-wires the shell + Claude Code + Kiro CLI
 integrations** for whatever you have installed — idempotently, backing up each
 file it edits (`*.nudge-bak-*`, `*.agent-hook-bak-*`), appending to your existing
-hooks rather than overwriting them. The agent hooks need `jq`.
+hooks rather than overwriting them. The agent hooks need `jq`. The overview popup needs
+tmux ≥ 3.3 and is built with Go if you have it, or downloaded if you don't.
 
 ### Option A — TPM (recommended)
 
@@ -201,6 +268,19 @@ set -g @nudge-elsewhere    on    # on: chip in front of status-right | manual: y
                                  # #{E:@nudge_elsewhere} yourself | off: no chip
 set -g @nudge-jump-key     g     # prefix + key jumps to the next pane needing you (off: none)
 
+# the overview (more in docs/overview.md)
+set -g @nudge-watch        on    # off: no popup, key or binary
+set -g @nudge-watch-key    a     # prefix + key opens it (off: none). Setting this binds the
+                                 # key even if you already use it for something else
+
+# Mac notifications and sounds (see "Mac notifications and sounds")
+set -g @nudge-alert        off   # on: show a notification
+set -g @nudge-sound        off   # on: play a sound
+set -g @nudge-alert-on     "done waiting error"   # which states, for both
+set -g @nudge-sound-done    Glass   # a macOS sound name, or a file
+set -g @nudge-sound-waiting Ping
+set -g @nudge-sound-error   Basso
+
 # when a nudge clears (a shared setting, so every plugin using the agent hook agrees):
 #   focus  — as soon as you look at (focus) the pane   [default]
 #   prompt — only when you engage the pane (your next prompt / shell command),
@@ -229,8 +309,9 @@ and redraws the pane whenever that state changes.
 | `error` | the turn failed | `error` (red) |
 | busy / idle | working, or you replied | cleared |
 
-Other tmux plugins can use the same hook (each ships an identical copy) and read
-the same state. nudge works the same alone or alongside them. With several
+The overview popup reads the same state. So can other tmux plugins, such as
+[tmux-ai-sessions-restore](https://github.com/harnessed-ai/tmux-ai-sessions-restore),
+which ships an identical copy of the hook. With several
 installed, each agent event still runs **one** hook: it's installed at one fixed
 path (`${XDG_DATA_HOME:-~/.local/share}/harnessed-ai/agent-hook.sh`), registered once
 per event, never replaced by an older version, and only removed when the last plugin
@@ -281,7 +362,7 @@ only if you've **switched away** from that pane, so it never nags a pane you're
 watching. Focus the pane to clear it.
 
 It also publishes the finished command in the shared state (`@agent_tool shell`,
-named after the command), so plugins that list agents can show it too. It's
+named after the command), so the overview shows it too. It's
 cleared once you've looked at it or start the next command.
 
 ### Feasibility spikes
