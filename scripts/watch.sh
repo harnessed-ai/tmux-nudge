@@ -103,7 +103,9 @@ init() {
 	# For status lines: #{E:@nudge-watch-status} → "●1 ◐2 ○3"
 	tmux set-option -g @nudge-watch-status "#('$NUDGE' watch status)"
 	# Build or download the binary when it's missing or out of date, without holding up
-	# tmux. If that fails, opening the popup tries again and shows why.
+	# tmux. If that fails, opening the popup tries again and shows why. With
+	# @nudge-auto-install off nothing is fetched until you open the popup.
+	[ "$(opt @nudge-auto-install on)" != off ] || return 0
 	tmux run-shell -b "'$ROOT/scripts/install-watch.sh' >/dev/null 2>&1 || true"
 }
 

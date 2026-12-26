@@ -21,6 +21,8 @@ CURRENT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 auto="$(tmux show -gv @nudge-auto-install 2>/dev/null || echo on)"
 STAMP="$CURRENT_DIR/.nudge-installed-v3"
 if [ "$auto" != "off" ]; then
+  command -v jq >/dev/null 2>&1 ||
+    tmux display-message "tmux-nudge: install jq to get alerts from AI agents, then reload tmux" 2>/dev/null || true
   if [ ! -f "$STAMP" ]; then
     tmux run-shell -b "'$CURRENT_DIR/bin/nudge' install >/dev/null 2>&1 && touch '$STAMP' || true"
   else

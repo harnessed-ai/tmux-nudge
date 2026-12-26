@@ -221,6 +221,16 @@ seen_pane() {
   cmd_off -t "$1"
 }
 
+# The panes you're looking at: each attached client's current pane. With tmux's
+# focus-events on, only where the terminal itself is focused, so a pane left open behind
+# another app doesn't count. (iTerm's control mode reports no focus; it always counts.)
+viewed_panes() {
+  local US=$'\x1f'
+  tmux list-clients -F "#{focus-events}${US}#{client_flags}${US}#{pane_id}" 2>/dev/null |
+    awk -F "$US" '$1 != 1 && $1 != "on" || $2 ~ /focused|control-mode/ { print $3 }'
+}
+is_viewed() { viewed_panes | grep -qxF -- "$1"; }
+
 active_count() {
   tmux list-panes -a -F '#{@nudge_state}' 2>/dev/null | grep -c . || true
 }
@@ -230,13 +240,16 @@ active_count() {
 cmd_init() {
   tmux set -g @nudge_phase 0
 
-  # Save the user's original pane-border-format ONCE so non-nudging panes keep
+  # Save the user's own pane-border-format so non-nudging panes keep
   # their look (composed via #{E:} below) and it can be restored on uninstall.
-  if [ -z "$(tmux show -gv @nudge_saved_pbf 2>/dev/null || true)" ]; then
-    local orig; orig="$(tmux show -gv pane-border-format 2>/dev/null || true)"
-    [ -n "$orig" ] || orig='#{pane_index} "#{pane_title}"'
-    tmux set -g @nudge_saved_pbf "$orig"
-  fi
+  # A format that isn't ours is yours: also when you changed it and reloaded.
+  local orig; orig="$(tmux show -gv pane-border-format 2>/dev/null || true)"
+  case "$orig" in
+    *@nudge_saved_pbf*) ;;
+    *)
+      [ -n "$orig" ] || orig='#{pane_index} "#{pane_title}"'
+      tmux set -g @nudge_saved_pbf "$orig" ;;
+  esac
 
   # Layer B: per-pane border label. Declarative — recomputes on every redraw,
   # so the daemon only needs to flip @nudge_phase to animate it. Non-nudging
@@ -386,12 +399,29 @@ fmt_escape() { printf '%s' "${1//#/##}"; }
 
 # ---- prefix + g: jump to the next pane that needs you -------------------------------
 
+# What prefix + <key> does now, if anything. (Not `list-keys … <key>`: it prints nothing on
+# some tmux versions, which would read as "free".)
+binding() {
+  tmux list-keys -T prefix 2>/dev/null |
+    K="$1" awk '{ for (i = 1; i < NF; i++) if ($i == "prefix") { if ($(i + 1) == ENVIRON["K"]) print; break } }'
+}
+
+unbind_jump_key() {
+  local old; old="$(tmux show -gv @nudge_bound_key 2>/dev/null || true)"
+  [ -n "$old" ] || return 0
+  case "$(binding "$old")" in *nudge*" next"*) tmux unbind-key "$old" 2>/dev/null || true ;; esac
+  tmux set -gu @nudge_bound_key 2>/dev/null || true
+}
+
 init_jump_key() {
-  local key old
-  key="$(opt @nudge-jump-key g)"
-  old="$(tmux show -gv @nudge_bound_key 2>/dev/null || true)"
-  if [ -n "$old" ] && [ "$old" != "$key" ]; then
-    tmux unbind-key "$old" 2>/dev/null || true
+  local key chosen cur
+  chosen="$(tmux show -gv @nudge-jump-key 2>/dev/null || true)"
+  key="${chosen:-g}"
+  [ "$key" = "$(tmux show -gv @nudge_bound_key 2>/dev/null || true)" ] || unbind_jump_key
+  # Never take over a key you use for something else, unless you asked for that key.
+  cur="$(binding "$key")"
+  if [ -z "$chosen" ] && [ -n "$cur" ]; then
+    case "$cur" in *nudge*" next"*) ;; *) return 0 ;; esac
   fi
   if [ "$key" = off ] || [ -z "$key" ]; then
     tmux set -gu @nudge_bound_key 2>/dev/null || true
@@ -484,10 +514,9 @@ cmd_shell_done() {
     case "$1" in -t) pane="$2"; shift 2 ;; -s) state="$2"; shift 2 ;; -n) name="$2"; shift 2 ;; *) shift ;; esac
   done
   [ -n "$pane" ] || return 0
-  local viewed
-  viewed="$(tmux display-message -p -t "$pane" \
-    '#{&&:#{&&:#{pane_active},#{window_active}},#{session_attached}}' 2>/dev/null || echo 0)"
-  [ "$viewed" = 1 ] && return 0
+  # Only where nudge is set up: a shell from before an uninstall still calls this.
+  [ -n "$(tmux show -gqv @agent-on-change-nudge 2>/dev/null || true)" ] || return 0
+  if is_viewed "$pane"; then return 0; fi
   [ "${#name}" -le 40 ] || name="${name:0:39}…"
   tmux set -p -t "$pane" @agent_tool shell \; set -p -t "$pane" @agent_state "$state" \; \
     set -p -t "$pane" @agent_state_since "$(date +%s)" \; set -p -t "$pane" @agent_name "${name:-command}"
@@ -521,10 +550,7 @@ cmd_on() {
   # --if-away: skip if the pane is currently on-screen (active pane of the
   # current window of an attached session) — don't nag a pane you're watching.
   if [ "$if_away" = 1 ]; then
-    local viewed
-    viewed="$(tmux display-message -p -t "$pane" \
-      '#{&&:#{&&:#{pane_active},#{window_active}},#{session_attached}}' 2>/dev/null || echo 0)"
-    [ "$viewed" = 1 ] && return 0
+    if is_viewed "$pane"; then return 0; fi
   fi
 
   local prev; prev="$(tmux show -pqv -t "$pane" @nudge_state 2>/dev/null || true)"
@@ -606,16 +632,15 @@ cmd_daemon() {
     phase=$((1 - phase))
 
     # Auto-clear (focus mode only): clear any nudging pane you're now viewing —
-    # active pane of the current window of an attached session. Works for mouse
-    # clicks, keyboard selection, and window switches alike. In interaction mode
+    # see viewed_panes. Works for mouse clicks, keyboard selection, and window
+    # switches alike. In interaction mode
     # a pane clears only when you engage it (AI reply / next shell command), so
     # switching to a window doesn't dismiss the nudges you haven't handled yet.
     if [ "$(seen_mode)" = focus ]; then
       while read -r pid; do
-        [ -n "$pid" ] && seen_pane "$pid"
-      done < <(tmux list-panes -a -F \
-        '#{?#{@nudge_state},#{?#{&&:#{&&:#{pane_active},#{window_active}},#{session_attached}},#{pane_id},},}' \
-        2>/dev/null | grep -v '^$' || true)
+        [ -n "$pid" ] || continue
+        [ -z "$(tmux show -pqv -t "$pid" @nudge_state 2>/dev/null || true)" ] || seen_pane "$pid"
+      done < <(viewed_panes | sort -u)
     fi
 
     # Pulse Layer C (the window-list entry) per window that has a nudging pane,
@@ -657,7 +682,7 @@ cmd_status() {
     | grep -E ' (needs-input|done|error|running)$' || echo "no active nudges"
 }
 
-# Fully reverse `init`: clear nudges, stop the daemon, restore the saved
+# Fully reverse `init` and `install`: clear nudges, stop the daemon, restore the saved
 # pane-border-format, drop our options, and remove ONLY our focus hooks.
 cmd_uninstall() {
   # 1) Clear every active nudge (restores per-pane / per-window overrides).
@@ -684,9 +709,7 @@ cmd_uninstall() {
   restore_status_right
   restore_window_badge
   clear_elsewhere
-  local key; key="$(tmux show -gv @nudge_bound_key 2>/dev/null || true)"
-  [ -n "$key" ] && tmux unbind-key "$key" 2>/dev/null || true
-  tmux set -gu @nudge_bound_key 2>/dev/null || true
+  unbind_jump_key
   bash "$REPO/scripts/watch.sh" uninstall || true
 
   # 5) Remove ONLY our select-pane/window hooks (matched by our path), by index
@@ -704,8 +727,14 @@ cmd_uninstall() {
   tmux set -gu @agent-on-change-nudge 2>/dev/null || true
   bash "$REPO/scripts/uninstall-hooks.sh" --provider nudge || true
 
+  # 7) The line in your shell's startup file. Forget that this checkout was installed too,
+  #    so loading it again sets everything up again.
+  bash "$REPO/scripts/shell-line.sh" remove || true
+  rm -f "$REPO"/.nudge-installed*
+
   tmux refresh-client 2>/dev/null || true
-  echo "tmux-nudge uninstalled."
+  echo "tmux-nudge uninstalled. Now remove its line from your tmux.conf, or it sets itself up"
+  echo "again the next time tmux loads. After that you can delete $REPO."
 }
 
 # Universal harness adapter. ANY AI tool (Claude Code, Codex, Kiro CLI, …) that
@@ -773,7 +802,7 @@ cmd_kiro_config() {
 # Print the line to add to ~/.zshrc or ~/.bashrc to enable the generic
 # "long command finished" trigger for any shell command.
 cmd_shell_init() {
-  echo "source $(dirname "$(dirname "$SELF")")/shell/nudge.sh"
+  echo "source \"$REPO/shell/nudge.sh\""
 }
 
 # One-shot wiring of the shell + Claude + Kiro integrations (idempotent, backups).
