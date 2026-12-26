@@ -4,7 +4,8 @@
 # $NUDGE_MIN_SECONDS (default 15), but only if you've switched away from it
 # (see `nudge on --if-away`). Success -> "done" (green), failure -> "error" (red).
 #
-# Enable by sourcing this from ~/.zshrc or ~/.bashrc:
+# zsh, or bash 4.4 and later. `nudge install` adds this for you. By hand,
+# enable by sourcing this from ~/.zshrc or ~/.bashrc:
 #   source /path/to/tmux-nudge/shell/nudge.sh
 # or:  eval "$(/path/to/tmux-nudge/bin/nudge shell-init)"
 
@@ -47,8 +48,9 @@ _nudge_preexec() {
   fi
 }
 
-_nudge_precmd() {
+_nudge_precmd() { # _nudge_precmd [exit status of the command]
   local exit=$?
+  [ -z "${1:-}" ] || exit="$1"
   [ -n "${TMUX_PANE:-}" ] || { unset _NUDGE_START; return; }
   [ -n "${_NUDGE_START:-}" ] || return
   local elapsed=$(( SECONDS - _NUDGE_START ))
@@ -72,17 +74,37 @@ if [ -n "${ZSH_VERSION:-}" ]; then
     preexec_functions+=(_nudge_preexec)
     precmd_functions+=(_nudge_precmd)
   fi
-elif [ -n "${BASH_VERSION:-}" ]; then
-  # preexec via DEBUG trap; precmd via PROMPT_COMMAND. Guard so preexec records
-  # only for interactive commands, not for the prompt command itself.
-  _nudge_bash_preexec() {
-    [ -n "${COMP_LINE:-}" ] && return           # skip completion
-    [ "${BASH_COMMAND}" = "${PROMPT_COMMAND:-}" ] && return
-    [ -z "${_NUDGE_START:-}" ] && { _NUDGE_START=$SECONDS; _NUDGE_CMD="$BASH_COMMAND"; }
+elif [ -n "${BASH_VERSION:-}" ] && { [ "${BASH_VERSINFO[0]}" -gt 4 ] ||
+     { [ "${BASH_VERSINFO[0]}" -eq 4 ] && [ "${BASH_VERSINFO[1]}" -ge 4 ]; }; }; then
+  # bash 4.4+: PS0 is expanded after you press Enter, before the command runs. That times
+  # exactly the command (not the prompt, or time spent idle at it) and leaves the DEBUG
+  # trap alone. Older versions, including macOS's own bash 3.2, have no PS0: no trigger.
+  _nudge_bash_last() { # the last history entry: "<number> <command>"
+    HISTTIMEFORMAT='' builtin history 1 2>/dev/null | sed -e '1s/^ *//' -e '1s/^\([0-9]*\)[* ]*/\1 /' -e 1q
   }
-  trap '_nudge_bash_preexec' DEBUG
+  _nudge_bash_prompt() {
+    local status=$? last
+    if [ -n "${_NUDGE_START:-}" ]; then
+      last="$(_nudge_bash_last)"
+      _NUDGE_CMD="${last#* }"
+      # Not in the history (HISTCONTROL=ignorespace): don't name it after the one before.
+      case "${HISTCONTROL:-}" in *ignorespace*|*ignoreboth*)
+        [ "${last%% *}" != "${_NUDGE_HIST:-}" ] || _NUDGE_CMD="" ;;
+      esac
+      _NUDGE_HIST="${last%% *}"
+      _nudge_precmd "$status"
+    fi
+    return "$status" # the rest of PROMPT_COMMAND still sees your command's status
+  }
+  # ${_nudge_none:<arithmetic>:0} sets the start time and prints nothing. The variable must
+  # not be empty, or bash skips the arithmetic.
+  _nudge_none=x
+  case "${PS0:-}" in
+    *_NUDGE_START*) ;;
+    *) PS0="${PS0:-}"'${_nudge_none:$((_NUDGE_START=SECONDS,0)):0}$(_nudge_preexec)' ;;
+  esac
   case ";${PROMPT_COMMAND:-};" in
-    *";_nudge_precmd;"*) ;;
-    *) PROMPT_COMMAND="_nudge_precmd${PROMPT_COMMAND:+;$PROMPT_COMMAND}" ;;
+    *";_nudge_bash_prompt;"*) ;;
+    *) PROMPT_COMMAND="_nudge_bash_prompt${PROMPT_COMMAND:+;$PROMPT_COMMAND}" ;;
   esac
 fi

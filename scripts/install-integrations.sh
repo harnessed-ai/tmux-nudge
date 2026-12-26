@@ -18,21 +18,7 @@ export NUDGE TS
 TS="$(date +%Y%m%d-%H%M%S)"
 
 # --- shell trigger (zsh/bash): ensure exactly one source line, correct path ---
-SRC="source $REPO/shell/nudge.sh"
-for rc in "$HOME/.zshrc" "$HOME/.bashrc"; do
-  [ -f "$rc" ] || continue
-  if grep -qF "$SRC" "$rc"; then
-    echo "  shell: already correct -> $rc"
-  elif grep -qE 'source .*/shell/nudge\.sh' "$rc"; then
-    cp "$rc" "$rc.nudge-bak-$TS"
-    tmp="$(mktemp)"; sed -E "s#source .*/shell/nudge\.sh#${SRC}#" "$rc" > "$tmp" && mv "$tmp" "$rc"
-    echo "  shell: repaired path -> $rc"
-  else
-    cp "$rc" "$rc.nudge-bak-$TS"
-    printf '\n# tmux-nudge: nudge a pane when a long command finishes while you'\''re away\n%s\n' "$SRC" >> "$rc"
-    echo "  shell: wired -> $rc"
-  fi
-done
+bash "$REPO/scripts/shell-line.sh" install
 
 # --- AI agents (Claude Code, Kiro CLI) ---------------------------------------
 # Agents report through the shared harnessed-ai hook (scripts/agent-hook.sh), which
@@ -43,6 +29,8 @@ done
 # 2) register the shared hook: one entry per event, keeping a newer copy if a sibling
 #    plugin already registered one.
 if command -v jq >/dev/null 2>&1; then
+  if command -v python3 >/dev/null 2>&1 &&
+     grep -qs "nudge hook" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json" "$HOME"/.kiro/agents/*.json; then
   python3 - "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json" "$HOME"/.kiro/agents/*.json <<'PY'
 import json, os, sys, shutil
 TS = os.environ["TS"]
@@ -75,6 +63,7 @@ for p in sys.argv[1:]:
         json.dump(d, open(p, "w"), indent=2)
         print("  agents: removed old 'nudge hook' entries ->", p)
 PY
+  fi
   bash "$REPO/scripts/install-hooks.sh" 2>&1 | sed 's/^/  agents: /'
 else
   echo "  agents: jq not found — skipping agent hooks (brew install jq, then: nudge install)"

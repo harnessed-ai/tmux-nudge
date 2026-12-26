@@ -199,7 +199,7 @@ SH="$XDG_DATA_HOME/harnessed-ai/agent-hook.sh"
 t set -g @agent-hook-provider-sibling x            # another plugin still using the hook
 sandboxed || { echo "refusing to uninstall: not sandboxed"; exit 1; }
 "$NUDGE" uninstall >/dev/null
-[ "$(jq '[.. | strings | select(contains("agent-hook.sh"))] | length' "$cfg")" = 8 ] && [ -x "$SH" ] &&
+[ "$(jq '[.. | strings | select(contains("agent-hook.sh"))] | length' "$cfg")" = 9 ] && [ -x "$SH" ] &&
 	echo "  ok   another plugin still uses it: hook left in place" || { echo "  FAIL hook removed while in use"; fail=1; }
 [ -z "$(t show -gqv @agent-on-change-nudge)" ] && echo "  ok   listener unregistered" || { echo "  FAIL listener left"; fail=1; }
 [ "$(t show -gv window-status-format)" = " #I:#W " ] && echo "  ok   window-status-format restored" ||

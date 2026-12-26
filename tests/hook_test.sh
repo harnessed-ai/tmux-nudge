@@ -247,13 +247,21 @@ ver()    { sed -n '2s/^# agent-hook-version: *//p' "$1"; }
 echo '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"my-own-hook"}]},{"hooks":[{"type":"command","command":"bash \"/old/plugin/scripts/agent-hook.sh\" claude Stop"}]}]}}' > "$cfg"
 inst
 [ -x "$SH" ] && [ "$(ver "$SH")" = "$(ver "$HOOK")" ] && echo "  ok   shared copy installed at the fixed path ($(ver "$SH"))" || { echo "  FAIL shared copy missing"; fail=1; }
-[ "$(paths "$cfg")" = "$SH" ] && [ "$(count "$cfg" agent-hook.sh)" = 8 ] && echo "  ok   Claude: 8 events, all at the fixed path (old plugin path replaced)" ||
+[ "$(paths "$cfg")" = "$SH" ] && [ "$(count "$cfg" agent-hook.sh)" = 9 ] && echo "  ok   Claude: 9 events, all at the fixed path (old plugin path replaced)" ||
 	{ echo "  FAIL claude registrations: $(paths "$cfg") ($(count "$cfg" agent-hook.sh))"; fail=1; }
 [ "$(count "$cfg" my-own-hook)" = 1 ] && echo "  ok   your own hooks kept" || { echo "  FAIL user hook lost"; fail=1; }
 [ "$(paths "$cxf")" = "$SH" ] && [ "$(count "$cxf" "codex")" = 7 ] && echo "  ok   Codex: 7 events in hooks.json, at the fixed path" ||
 	{ echo "  FAIL codex registrations: $(paths "$cxf") ($(count "$cxf" codex))"; fail=1; }
+jq -e '.hooks.StopFailure' "$cfg" >/dev/null && ! jq -e '.hooks.StopFailure' "$cxf" >/dev/null && echo "  ok   failed turns are registered for Claude (Codex has no such event)" ||
+	{ echo "  FAIL StopFailure registration"; fail=1; }
 grep -qF "$SH" "$ocf" && ! grep -q __AGENT_HOOK__ "$ocf" && echo "  ok   OpenCode plugin installed, pointing at the fixed path" ||
 	{ echo "  FAIL opencode plugin"; fail=1; }
+mv "$cfg" "$TMP/dotfiles.json"; ln -s "$TMP/dotfiles.json" "$cfg"; chmod 640 "$TMP/dotfiles.json"
+jq 'del(.hooks.Stop)' "$cfg" > "$TMP/e"; cat "$TMP/e" > "$cfg"; inst
+[ -L "$cfg" ] && [ "$(count "$cfg" agent-hook.sh)" = 9 ] && [ "$(ls -lL "$cfg" | cut -c1-10)" = -rw-r----- ] &&
+	echo "  ok   a symlinked config stays a symlink, with its mode" || { echo "  FAIL symlinked config: $(ls -l "$cfg")"; fail=1; }
+rm "$cfg"; mv "$TMP/dotfiles.json" "$cfg"
+printf '%s' '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"my-own-hook"}]}]}}' > "$cfg"; inst
 cp "$cfg" "$TMP/c1"; cp "$cxf" "$TMP/x1"; cp "$ocf" "$TMP/o1"
 inst
 cmp -s "$cfg" "$TMP/c1" && cmp -s "$cxf" "$TMP/x1" && cmp -s "$ocf" "$TMP/o1" &&
@@ -266,7 +274,7 @@ sed -i.bak '2s/.*/# agent-hook-version: 1/' "$SH"; inst
 	{ echo "  FAIL older copy not upgraded"; fail=1; }
 t set-option -g @agent-hook-provider-other x
 uninst --provider test
-[ -x "$SH" ] && [ "$(count "$cfg" agent-hook.sh)" = 8 ] && [ -f "$ocf" ] && echo "  ok   another plugin still uses it: uninstall leaves everything in place" ||
+[ -x "$SH" ] && [ "$(count "$cfg" agent-hook.sh)" = 9 ] && [ -f "$ocf" ] && echo "  ok   another plugin still uses it: uninstall leaves everything in place" ||
 	{ echo "  FAIL removed while still in use"; fail=1; }
 t set-option -gu @agent-hook-provider-other
 uninst --provider test

@@ -170,10 +170,10 @@ All agent state lives in **tmux pane options**, not in files:
 ## Install
 
 It comes with tmux-nudge; see [Install](../README.md#install). The popup is a small Go
-program, `bin/nudge-watch`. When the plugin loads, it's built in the background if you have
-Go, or downloaded from the latest release if you don't. If neither works, the alerts still
-do, and opening the popup tries again and shows what went wrong. It needs tmux ≥ 3.3; a Nerd
-Font is recommended for the Kiro mark.
+program, `bin/nudge-watch`. When the plugin loads, it's built in the background if you have Go.
+Otherwise this version's release is downloaded and checked against its SHA-256 list. If
+neither works, the labels still do, and opening the popup tries again and shows what went
+wrong. It needs tmux ≥ 3.3; a Nerd Font is recommended for the Kiro mark.
 
 Already-running agents show up after their next event, and Claude panes appear immediately
 through their session files.
@@ -307,22 +307,4 @@ nudge watch machine list                 # which machines answer
 
 ## Development
 
-```sh
-go test ./...           # model, parser, Claude enricher, tree, styles
-tests/watch_test.sh     # key, hooks, options, missing binary, uninstall
-tests/alert_test.sh     # Mac notifications and sounds, with fake notifiers
-tests/hook_test.sh      # agent-hook.sh + nudge watch end to end, on an isolated tmux server
-tests/remote_test.sh    # other machines, with a fake ssh
-tests/opencode_adapter_test.sh   # the OpenCode plugin, driven by Node with OpenCode's event shapes
-scripts/install-watch.sh --force
-scripts/style-demo.sh   # every row style, animated, in your terminal
-```
-
-The demo GIF and screenshot are recorded from a real tmux client on an isolated server
-(`demo/`). Its screen is emulated with pyte and drawn in a Nerd Font, so the popup overlay
-is exactly what tmux renders:
-
-```sh
-python3 -m venv .venv && .venv/bin/pip install pyte pillow fonttools
-.venv/bin/python demo/record.py      # → docs/overview.gif, docs/overview.png
-```
+See [CONTRIBUTING.md](../CONTRIBUTING.md).

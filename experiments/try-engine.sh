@@ -8,8 +8,7 @@
 #   experiments/try-engine.sh
 #
 # Then:
-#   - Window 1 "split": the LEFT pane border pulses orange + a "needs you"
-#     label. Switch INTO the left pane (C-b Left) — it auto-clears on focus.
+#   - Window 1 "split": the LEFT pane has a blinking orange "waiting" label. Switch INTO the left pane (C-b Left) — it auto-clears on focus.
 #   - Window 2 "single": one full pane with a green "done" label — proves the
 #     single-pane case that has no border to pulse. (C-b 2 to view it.)
 #   - Detach with C-b d, then clean up:  tmux -L nudgedemo kill-server
@@ -18,7 +17,7 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 export NUDGE_SOCKET=nudgedemo
 NUDGE="$HERE/bin/nudge"
-T() { command tmux -L "$NUDGE_SOCKET" "$@"; }
+T() { command tmux -L "$NUDGE_SOCKET" -f /dev/null "$@"; } # without your tmux.conf
 
 if [ -n "${TMUX:-}" ]; then
   echo "Please run this from a plain terminal, not inside tmux." >&2

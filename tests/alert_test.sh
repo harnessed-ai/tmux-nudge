@@ -122,6 +122,14 @@ t kill-pane -t "$S"; t set -g focus-events off; blur
 reset "$A"; state "$A" done; ok "without focus-events, on screen counts as looking" "$(count)/$(sounds)" 0/0
 t set -g focus-events on; t select-window -t main:other
 
+echo "labels while you're in another app:"
+t set -g @nudge-clear-mode focus; t select-window -t main:work; blur
+reset "$A"; state "$A" done; sleep 1.2
+ok "the label stays, though the pane is open" "$(t display-message -p -t "$A" '#{@nudge_state}/#{@agent_state}')" done/done
+focus; sleep 1.2
+ok "… until you come back to it" "$(t display-message -p -t "$A" '#{@nudge_state}/#{@agent_state}')" /idle
+t set -g @nudge-clear-mode interaction; t select-window -t main:other
+
 echo "clicking (terminal-notifier):"
 export PATH="$TMP/tn:$PATH"
 reset "$A"; state "$A" done
