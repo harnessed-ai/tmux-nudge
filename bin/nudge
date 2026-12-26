@@ -18,6 +18,9 @@
 #   nudge elsewhere                  recompute each session's "elsewhere" status chip
 #   nudge next [-c client] [-p pane] jump to the next pane that needs you, any session
 #                                    (bound to prefix + g)
+#   nudge alert-test [state]         try the Mac notification and sound (@nudge-alert,
+#                                    @nudge-sound; see scripts/alert.sh)
+#   nudge jump -t pane               go to a pane (what clicking a notification does)
 #   nudge watch [command]            the overview of every agent (bound to prefix + a);
 #                                    see scripts/watch.sh and docs/overview.md
 #
@@ -432,6 +435,7 @@ cmd_sync() {
   while [ $# -gt 0 ]; do case "$1" in -t) pane="$2"; shift 2 ;; *) pane="${pane:-$1}"; shift ;; esac; done
   [ -n "$pane" ] || return 0
   local st; st="$(tmux display-message -p -t "$pane" '#{@agent_state}' 2>/dev/null || true)"
+  alert_change "$pane" "$st"
   case "$st" in
     blocked) cmd_on -t "$pane" -s needs-input ;;
     error)   cmd_on -t "$pane" -s error ;;
@@ -441,6 +445,34 @@ cmd_sync() {
       else cmd_elsewhere; fi
       ;;
   esac
+}
+
+# Mac notification / sound (scripts/alert.sh), once per change of an AI agent's state.
+# @nudge_alerted remembers the state already announced, since sync also runs for redraws.
+alert_change() {
+  local pane="$1" state="" was
+  case "$2" in blocked) state=waiting ;; done|error) state="$2" ;; esac
+  was="$(tmux show -pqv -t "$pane" @nudge_alerted 2>/dev/null || true)"
+  [ "$state" != "$was" ] || return 0
+  if [ -z "$state" ]; then
+    tmux set -pu -t "$pane" @nudge_alerted 2>/dev/null || true
+    return 0
+  fi
+  tmux set -p -t "$pane" @nudge_alerted "$state" 2>/dev/null || return 0
+  [ "$(tmux show -pqv -t "$pane" @agent_tool 2>/dev/null || true)" != shell ] || return 0
+  [ "$(opt @nudge-alert off)" = on ] || [ "$(opt @nudge-sound off)" = on ] || return 0
+  # Detached, so a sound or a slow notifier never holds up the agent's hook.
+  "$REPO/scripts/alert.sh" "$pane" "$state" </dev/null >/dev/null 2>&1 &
+}
+
+# Go to a pane from outside tmux (clicking a Mac notification), in the terminal used last.
+cmd_jump() {
+  local pane="" client
+  while [ $# -gt 0 ]; do case "$1" in -t) pane="$2"; shift 2 ;; *) shift ;; esac; done
+  [ -n "$pane" ] || return 0
+  client="$(tmux list-clients -F '#{client_activity} #{client_name}' 2>/dev/null | sort -rn | head -1)"
+  [ -n "$client" ] || return 0
+  tmux switch-client -c "${client#* }" -t "$pane" 2>/dev/null || true
 }
 
 # Shell trigger: a long command finished (state done|error) while you were away. Besides
@@ -632,6 +664,7 @@ cmd_uninstall() {
   local p st
   while read -r p st; do
     if [ -n "${st:-}" ]; then cmd_off -t "$p"; fi
+    tmux set -pu -t "$p" @nudge_alerted 2>/dev/null || true
   done < <(tmux list-panes -a -F '#{pane_id} #{@nudge_state}' 2>/dev/null)
 
   # 2) Stop the daemon.
@@ -761,6 +794,8 @@ main() {
     sync)          cmd_sync "$@" ;;
     elsewhere)     cmd_elsewhere ;;
     next)          cmd_next "$@" ;;
+    jump)          cmd_jump "$@" ;;
+    alert-test)    exec "$REPO/scripts/alert.sh" --test "$@" ;;
     watch)         exec bash "$REPO/scripts/watch.sh" run "$@" ;;
     shell-done)    cmd_shell_done "$@" ;;
     shell-start)   cmd_shell_start "$@" ;;
@@ -770,7 +805,7 @@ main() {
     codex-config)  cmd_codex_config ;;
     kiro-config)   cmd_kiro_config ;;
     shell-init)    cmd_shell_init ;;
-    *) echo "usage: nudge {init | install | uninstall | on [-t pane] [-s state] [--if-away] | off [-t pane] | hook <state> | sync -t pane | elsewhere | next [-c client] [-p pane] | watch [command] | daemon [-i sec] | status | claude-config | codex-config | kiro-config | shell-init}" ;;
+    *) echo "usage: nudge {init | install | uninstall | on [-t pane] [-s state] [--if-away] | off [-t pane] | hook <state> | sync -t pane | elsewhere | next [-c client] [-p pane] | watch [command] | alert-test [done|waiting|error] | jump -t pane | daemon [-i sec] | status | claude-config | codex-config | kiro-config | shell-init}" ;;
   esac
 }
 main "$@"
