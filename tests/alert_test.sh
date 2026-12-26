@@ -16,8 +16,9 @@ export ALERT_LOG="$LOG"
 fake() { printf '#!/bin/bash\n{ printf "%s"; printf "|%%s" "$@"; echo; } >> "$ALERT_LOG"\n' "$2" > "$1/$2"; chmod +x "$1/$2"; }
 fake "$TMP/bin" osascript; fake "$TMP/bin" afplay; fake "$TMP/tn" terminal-notifier
 export PATH="$TMP/bin:/usr/bin:/bin:$(dirname "$(command -v tmux)")"
-HAVE_TN=0; for d in /opt/homebrew/bin /usr/local/bin "$(dirname "$(command -v tmux)")"; do [ -x "$d/terminal-notifier" ] && HAVE_TN=1; done
-[ "$HAVE_TN" = 0 ] || { echo "note: terminal-notifier is installed; checking that path only"; export PATH="$TMP/tn:$PATH"; }
+# A real terminal-notifier (alert.sh also looks in Homebrew's folders) must never run: this
+# one stands in for it, failing, until the clicking tests put a working one in front.
+printf '#!/bin/sh\nexit 3\n' > "$TMP/bin/terminal-notifier"; chmod +x "$TMP/bin/terminal-notifier"
 
 t() { command tmux -L "$SOCK" -f /dev/null "$@"; }
 CLIENT=""
@@ -128,6 +129,12 @@ has "terminal-notifier is used when installed" "terminal-notifier|-title|✓ fif
 cmd="$(tr '\n' ' ' < "$LOG" | sed -n 's/.*|-execute|//p' | sed 's/ afplay|.*//')"
 env -i HOME="$HOME" /bin/sh -c "$cmd"; sleep 0.3
 ok "its click command jumps to the pane, from outside tmux" "$(t list-clients -F '#{pane_id}' | head -1)" "$A"
+
+printf '#!/bin/sh\nexit 3\n' > "$TMP/tn/terminal-notifier"   # what it does when macOS won't let it notify
+t select-window -t main:other
+reset "$A"; state "$A" done
+has "not allowed to notify: osascript shows it instead" "osascript|"
+fake "$TMP/tn" terminal-notifier
 
 echo "nudge alert-test:"
 t set -g @nudge-alert off \; set -g @nudge-sound off; : > "$LOG"

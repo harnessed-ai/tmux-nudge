@@ -15,7 +15,8 @@
 # is only known with tmux's `focus-events on`; without it, on screen counts as looking.
 #
 # terminal-notifier is used when installed: clicking its notification jumps to the pane.
-# Otherwise osascript shows it, which can't do that.
+# Otherwise, or when macOS doesn't allow it to notify, osascript shows it instead, and a
+# click can't do that.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -63,6 +64,7 @@ terminal_app() {
 	esac
 }
 
+VIA="" # what showed the notification
 notify() { # notify <pane or ""> <title> <body>
 	local pane="$1" title="$2" body="$3" app args click
 	if has terminal-notifier; then
@@ -75,13 +77,14 @@ notify() { # notify <pane or ""> <title> <body>
 				"$PATH" "${TMUX:-}" "${NUDGE_SOCKET:-}" "$ROOT/bin/nudge" "$pane"
 			args+=(-execute "$click")
 		fi
-		terminal-notifier "${args[@]}" >/dev/null 2>&1
-	elif has osascript; then
+		if terminal-notifier "${args[@]}" >/dev/null 2>&1; then VIA=terminal-notifier; return 0; fi
+	fi
+	if has osascript; then
 		# The text goes in as arguments, never as script source. The title is first
 		# because it can't start with a dash.
 		osascript -e 'on run argv' \
 			-e 'display notification (item 2 of argv) with title (item 1 of argv)' \
-			-e 'end run' "$title" "$body" >/dev/null 2>&1
+			-e 'end run' "$title" "$body" >/dev/null 2>&1 && VIA=osascript
 	else
 		return 1
 	fi
@@ -120,10 +123,15 @@ if [ "${1:-}" = --test ]; then
 	if [ "$(uname -s)" != Darwin ]; then echo "Mac alerts only work on macOS." >&2; exit 1; fi
 	rc=0
 	if notify "${TMUX_PANE:-}" "$(title_for "$state" "test agent")" "a sample from nudge alert-test"; then
-		has terminal-notifier && via="terminal-notifier (click to jump to the pane)" ||
-			via="osascript (install terminal-notifier to jump to the pane on click)"
-		echo "✓ notification sent with $via"
-		echo "  Didn't see it? Allow it in System Settings → Notifications, and check Focus is off."
+		if [ "$VIA" = terminal-notifier ]; then
+			echo "✓ notification sent with terminal-notifier (click it to jump to the pane)"
+		elif has terminal-notifier; then
+			echo "✓ notification sent with osascript, because terminal-notifier isn't allowed to notify:"
+			echo "  turn it on in System Settings → Notifications to jump to the pane on click."
+		else
+			echo "✓ notification sent with osascript (install terminal-notifier to jump to the pane on click)"
+		fi
+		echo "  Didn't see it? Allow it in System Settings → Notifications, and check that no Focus is muting it."
 	else
 		echo "✗ the notification could not be sent"; rc=1
 	fi

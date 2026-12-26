@@ -117,14 +117,17 @@ set -g @nudge-sound on     # sound: Glass (done), Ping (waiting), Basso (error)
 ```
 
 Try it with `nudge alert-test`. If nothing appears, allow notifications for *Script Editor*
-or *terminal-notifier* in System Settings → Notifications, and check that Focus is off.
+or *terminal-notifier* in System Settings → Notifications, and check that no Focus is on.
 
 - You get one alert per change of state, and none while the pane is on screen in a focused
   terminal. Without `focus-events on`, on screen always counts as looking.
 - **Click to jump to the pane:** install
   [terminal-notifier](https://github.com/julienXX/terminal-notifier)
-  (`brew install terminal-notifier`) and nudge uses it. Without it, notifications still
-  appear, but clicking one can't take you to the pane.
+  (`brew install terminal-notifier`), allow it in System Settings → Notifications, and nudge
+  uses it. Without it, notifications still appear, but clicking one can't take you to the
+  pane.
+- **A Focus mutes banners** but not nudge's sound. To let them through, add Script Editor (or
+  terminal-notifier) to that Focus's allowed apps.
 - `@nudge-alert-on` picks the states, and `@nudge-sound-done`, `-waiting` and `-error` the
   sounds: a name from `/System/Library/Sounds` or `~/Library/Sounds`, or a file.
 - Agents only: finished shell commands blink but don't alert. Agents on other machines
