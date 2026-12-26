@@ -93,6 +93,8 @@ overview is a small Go program: it's built if you have Go, or downloaded if you 
 Agents that are already running show up after their next prompt or tool call. If TPM keeps
 your plugins somewhere else, such as `~/.config/tmux/plugins`, use that path instead.
 
+**To update,** press `prefix + U` in tmux and enter `tmux-nudge`.
+
 <details>
 <summary>Install without TPM</summary>
 
