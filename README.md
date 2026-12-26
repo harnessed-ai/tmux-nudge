@@ -45,6 +45,8 @@ agents on other machines over ssh. [More about the overview](docs/overview.md).
 
 ## Mac notifications
 
+<img src="docs/notification.png" width="344" alt="A macOS notification that reads: test agent needs you.">
+
 Get a notification, a sound, or both when an agent needs you while you're looking elsewhere:
 
 ```tmux
