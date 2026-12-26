@@ -125,7 +125,14 @@ or *terminal-notifier* in System Settings → Notifications, and check that no F
   [terminal-notifier](https://github.com/julienXX/terminal-notifier)
   (`brew install terminal-notifier`), allow it in System Settings → Notifications, and nudge
   uses it. Without it, notifications still appear, but clicking one can't take you to the
-  pane.
+  pane. If macOS never asks for permission, copy the app to where macOS looks for it, open
+  it once, and click Allow:
+
+  ```sh
+  mkdir -p ~/Applications
+  cp -R "$(brew --prefix terminal-notifier)/terminal-notifier.app" ~/Applications/
+  open ~/Applications/terminal-notifier.app --args -title nudge -message "permission check"
+  ```
 - **A Focus mutes banners** but not nudge's sound. To let them through, add Script Editor (or
   terminal-notifier) to that Focus's allowed apps.
 - `@nudge-alert-on` picks the states, and `@nudge-sound-done`, `-waiting` and `-error` the
